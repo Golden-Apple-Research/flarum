@@ -1,0 +1,24 @@
+{{ include "flarum.validate" . }}
+Flarum wurde in Release {{ .Release.Name }} installiert.
+
+Image: {{ .Values.image.repository }}:{{ .Values.tag | default .Chart.AppVersion }}
+URL:   {{ .Values.flarum.url }}
+
+{{- if .Values.ingress.enabled }}
+Ingress ist aktiviert. Prüfe DNS/TLS und den Ingress-Controller.
+{{- else }}
+Ingress ist deaktiviert. Lokalen Zugriff mit Port-Forwarding herstellen:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "flarum.fullname" . }} 8080:{{ .Values.service.port }}
+Danach http://localhost:8080 aufrufen. Für produktive Nutzung flarum.url auf
+die tatsächliche externe URL setzen.
+{{- end }}
+
+Admin-Benutzer: {{ .Values.installation.admin.username }}
+{{- if not .Values.installation.admin.existingSecret }}
+Passwort aus dem Secret lesen:
+  kubectl -n {{ .Release.Namespace }} get secret {{ include "flarum.fullname" . }}-admin -o jsonpath='{.data.{{ .Values.installation.admin.secretKey }}}' | base64 -d
+{{- end }}
+
+Status:
+  kubectl -n {{ .Release.Namespace }} get pods,pvc
+  kubectl -n {{ .Release.Namespace }} logs deployment/{{ include "flarum.fullname" . }}

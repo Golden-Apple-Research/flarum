@@ -1,0 +1,44 @@
+{{- if not .Values.flarum.existingConfigMap }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "flarum.fullname" . }}-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "flarum.labels" . | nindent 4 }}
+data:
+  config.php: |
+    <?php
+
+    $env = static function (string $key, $default = null) {
+        $value = getenv($key);
+        return $value === false || $value === '' ? $default : $value;
+    };
+
+    return [
+        'debug' => filter_var($env('FLARUM_DEBUG', false), FILTER_VALIDATE_BOOL),
+        'database' => [
+            'driver' => $env('DB_DRIVER', 'sqlite'),
+            'host' => $env('DB_HOST', 'localhost'),
+            'port' => (int) $env('DB_PORT', 3306),
+            'database' => $env('DB_DATABASE', 'storage/flarum.sqlite'),
+            'username' => $env('DB_USERNAME', ''),
+            'password' => $env('DB_PASSWORD', ''),
+            'prefix' => $env('DB_PREFIX', ''),
+            'prefix_indexes' => true,
+            'foreign_key_constraints' => true,
+        ],
+        'url' => rtrim($env('FLARUM_URL', 'http://localhost:8080'), '/'),
+        'paths' => [
+            'api' => 'api',
+            'admin' => 'admin',
+        ],
+        'headers' => [
+            'poweredByHeader' => false,
+            'referrerPolicy' => 'same-origin',
+        ],
+        'queue' => [
+            'driver' => 'sync',
+        ],
+    ];
+{{- end }}

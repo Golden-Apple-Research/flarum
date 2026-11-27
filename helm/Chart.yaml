@@ -1,0 +1,13 @@
+apiVersion: v2
+name: flarum
+description: Helm chart for a Flarum forum with persistent storage
+type: application
+version: 0.1.0
+appVersion: "2.0"
+keywords:
+  - forum
+  - flarum
+  - php
+home: https://flarum.org
+sources:
+  - https://github.com/flarum/flarum

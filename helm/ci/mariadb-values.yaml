@@ -1,0 +1,44 @@
+image:
+  repository: ghcr.io/example/flarum
+  tag: latest
+  pullPolicy: IfNotPresent
+
+flarum:
+  url: https://forum.example.com
+  debug: false
+
+installation:
+  admin:
+    username: admin
+    email: admin@example.com
+    # Bevorzugt ein vorbereitetes Secret statt eines Passworts in dieser Datei:
+    # kubectl create secret generic flarum-admin --from-literal=password='...'
+    existingSecret: flarum-admin
+    secretKey: password
+  settings:
+    forum_title: Mein Forum
+
+database:
+  driver: mariadb
+  # Dieses Secret muss username/password sowie host/port/database enthalten.
+  # Alternativ host/port/database in database.* setzen und die betreffenden
+  # secretKeys leer lassen.
+  existingSecret: flarum-database
+  secretKeys:
+    host: host
+    port: port
+    database: database
+    username: username
+    password: password
+
+ingress:
+  enabled: true
+  className: nginx
+  hosts:
+    - host: forum.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: flarum-tls
+      hosts: [forum.example.com]

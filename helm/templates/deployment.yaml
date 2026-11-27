@@ -1,0 +1,242 @@
+{{- include "flarum.validate" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "flarum.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "flarum.labels" . | nindent 4 }}
+spec:
+  {{- if not .Values.autoscaling.enabled }}
+  replicas: {{ .Values.replicaCount }}
+  {{- end }}
+  revisionHistoryLimit: 5
+  strategy:
+    {{- toYaml .Values.strategy | nindent 4 }}
+  selector:
+    matchLabels:
+      {{- include "flarum.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      labels:
+        {{- include "flarum.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "flarum.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.serviceAccount.automount }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      initContainers:
+        - name: initialize
+          image: "{{ .Values.image.repository }}:{{ .Values.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          # Kein Docker-Entrypoint: Helm verwaltet die idempotente Initialisierung.
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              marker=/var/www/flarum/storage/.helm-installed
+              if [ ! -f "$marker" ]; then
+                if [ "${DB_DRIVER:-sqlite}" = "sqlite" ]; then
+                  touch /var/www/flarum/storage/flarum.sqlite
+                fi
+                php /usr/local/bin/flarum-initialize
+                touch "$marker"
+              fi
+              {{- if .Values.installation.migrateOnStart }}
+              php flarum migrate --no-interaction
+              {{- end }}
+              php flarum cache:clear --no-interaction
+          env:
+            {{- include "flarum.environment" . | nindent 12 }}
+            - name: FLARUM_ADMIN_USERNAME
+              value: {{ .Values.installation.admin.username | quote }}
+            - name: FLARUM_ADMIN_EMAIL
+              value: {{ .Values.installation.admin.email | quote }}
+            - name: FLARUM_TITLE
+              value: {{ .Values.installation.settings.forum_title | quote }}
+            - name: FLARUM_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.installation.admin.existingSecret | default (printf "%s-admin" (include "flarum.fullname" .)) }}
+                  key: {{ .Values.installation.admin.secretKey }}
+          volumeMounts:
+            - name: storage
+              mountPath: /var/www/flarum/storage
+              {{- if .Values.persistence.shared.enabled }}
+              subPath: {{ .Values.persistence.shared.storageSubPath }}
+              {{- end }}
+            - name: assets
+              mountPath: /var/www/flarum/public/assets
+              {{- if .Values.persistence.shared.enabled }}
+              subPath: {{ .Values.persistence.shared.assetsSubPath }}
+              {{- end }}
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      containers:
+        - name: flarum
+          image: "{{ .Values.image.repository }}:{{ .Values.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          {{- with .Values.image.command }}
+          command:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.image.args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.service.targetPort }}
+              protocol: TCP
+          env:
+            {{- include "flarum.environment" . | nindent 12 }}
+            - name: FLARUM_MIGRATE_ON_START
+              value: "false"
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- with .Values.extraEnvFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          livenessProbe:
+            {{- toYaml .Values.livenessProbe | nindent 12 }}
+          readinessProbe:
+            {{- toYaml .Values.readinessProbe | nindent 12 }}
+          startupProbe:
+            {{- toYaml .Values.startupProbe | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: storage
+              mountPath: /var/www/flarum/storage
+              {{- if .Values.persistence.shared.enabled }}
+              subPath: {{ .Values.persistence.shared.storageSubPath }}
+              {{- end }}
+            - name: assets
+              mountPath: /var/www/flarum/public/assets
+              {{- if .Values.persistence.shared.enabled }}
+              subPath: {{ .Values.persistence.shared.assetsSubPath }}
+              {{- end }}
+            - name: config
+              mountPath: /var/www/flarum/config.php
+              subPath: {{ .Values.flarum.configMapKey }}
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            {{- with .Values.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+      volumes:
+        - name: storage
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ ternary .Values.persistence.shared.existingClaim (include "flarum.storageClaimName" .) .Values.persistence.shared.enabled }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: assets
+          {{- if .Values.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: {{ ternary .Values.persistence.shared.existingClaim (include "flarum.assetsClaimName" .) .Values.persistence.shared.enabled }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+        - name: config
+          configMap:
+            name: {{ .Values.flarum.existingConfigMap | default (printf "%s-config" (include "flarum.fullname" .)) }}
+        - name: tmp
+          emptyDir: {}
+        {{- with .Values.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.topologySpreadConstraints }}
+      topologySpreadConstraints:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+
+{{- define "flarum.environment" -}}
+- name: FLARUM_URL
+  value: {{ .Values.flarum.url | quote }}
+- name: FLARUM_DEBUG
+  value: {{ .Values.flarum.debug | quote }}
+- name: DB_DRIVER
+  value: {{ .Values.database.driver | quote }}
+- name: DB_PREFIX
+  value: {{ .Values.database.prefix | quote }}
+{{- if eq .Values.database.driver "sqlite" }}
+- name: DB_DATABASE
+  value: storage/flarum.sqlite
+{{- else }}
+- name: DB_HOST
+  {{- if and .Values.database.existingSecret .Values.database.secretKeys.host }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret }}
+      key: {{ .Values.database.secretKeys.host }}
+  {{- else }}
+  value: {{ .Values.database.host | quote }}
+  {{- end }}
+- name: DB_PORT
+  {{- if and .Values.database.existingSecret .Values.database.secretKeys.port }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret }}
+      key: {{ .Values.database.secretKeys.port }}
+  {{- else }}
+  value: {{ .Values.database.port | default 3306 | quote }}
+  {{- end }}
+- name: DB_DATABASE
+  {{- if and .Values.database.existingSecret .Values.database.secretKeys.database }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret }}
+      key: {{ .Values.database.secretKeys.database }}
+  {{- else }}
+  value: {{ .Values.database.name | quote }}
+  {{- end }}
+- name: DB_USERNAME
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret | default (printf "%s-database" (include "flarum.fullname" .)) }}
+      key: {{ .Values.database.secretKeys.username }}
+- name: DB_PASSWORD
+  valueFrom:
+    secretKeyRef:
+      name: {{ .Values.database.existingSecret | default (printf "%s-database" (include "flarum.fullname" .)) }}
+      key: {{ .Values.database.secretKeys.password }}
+{{- end }}
+{{- end }}

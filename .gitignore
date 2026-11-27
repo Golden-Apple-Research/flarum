@@ -26,5 +26,4 @@ storage/cache/
 public/assets/*
 !public/assets/.gitignore
 
-helm/
 storage/.composer/cache
