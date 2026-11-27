@@ -1,0 +1,36 @@
+{
+    "name": "local/api-docs",
+    "version": "1.0.0",
+    "description": "Generiert eine OpenAPI-3.1-Spec aus der laufenden Flarum-Installation (inkl. Extensions) und zeigt sie optional als Swagger UI.",
+    "type": "flarum-extension",
+    "keywords": [
+        "flarum",
+        "api",
+        "openapi",
+        "swagger",
+        "docs"
+    ],
+    "license": "MIT",
+    "require": {
+        "flarum/core": "^2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Local\\ApiDocs\\": "src/"
+        }
+    },
+    "extra": {
+        "flarum-extension": {
+            "title": "API Docs (OpenAPI / Swagger UI)",
+            "category": "feature",
+            "icon": {
+                "name": "fas fa-book-open",
+                "backgroundColor": "#374151",
+                "color": "#ffffff"
+            },
+            "links": {
+                "documentation": "/api/docs"
+            }
+        }
+    }
+}

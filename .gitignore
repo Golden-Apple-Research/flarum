@@ -9,6 +9,11 @@ devenv.local.yaml
 # pre-commit
 .pre-commit-config.yaml
 
+# Secrets
+.env
+.env.*
+!/.env.example
+
 # Flarum
 config.php
 vendor/
@@ -16,6 +21,10 @@ composer.lock
 storage/*.sqlite
 storage/*.sqlite-*
 storage/logs/
+storage/api-docs/
 storage/cache/
 public/assets/*
 !public/assets/.gitignore
+
+helm/
+storage/.composer/cache

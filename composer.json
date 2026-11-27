@@ -21,15 +21,18 @@
         "docs": "https://docs.flarum.org/"
     },
     "require": {
-        "flarum/core": "^2.0.0",
-        "flarum/audit": "*",
+        "flarum-lang/german": "*",
         "flarum/approval": "*",
+        "flarum/audit": "*",
         "flarum/bbcode": "*",
-        "flarum/emoji": "*",
+        "flarum/core": "^2.0.0",
         "flarum/deck": "*",
-        "flarum/lang-english": "*",
+        "flarum/embed": "*",
+        "flarum/emoji": "*",
+        "flarum/extension-manager": "*",
         "flarum/flags": "*",
         "flarum/gdpr": "*",
+        "flarum/lang-english": "*",
         "flarum/likes": "*",
         "flarum/lock": "*",
         "flarum/markdown": "*",
@@ -41,12 +44,34 @@
         "flarum/sticky": "*",
         "flarum/subscriptions": "*",
         "flarum/suspend": "*",
-        "flarum/tags": "*"
+        "flarum/tags": "*",
+        "fof/categories": "*",
+        "fof/discussion-templates": "*",
+        "fof/doorman": "*",
+        "fof/links": "*",
+        "fof/oauth": "*",
+        "fof/pages": "*",
+        "fof/profile-image-crop": "*",
+        "fof/reactions": "*",
+        "fof/socialprofile": "*",
+        "fof/upload": "*",
+        "fof/user-directory": "*",
+        "fof/webhooks": "*",
+        "local/api-docs": "*"
     },
     "config": {
         "preferred-install": "dist",
         "sort-packages": true
     },
     "minimum-stability": "stable",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "path",
+            "url": "local/api-docs",
+            "options": {
+                "symlink": true
+            }
+        }
+    ]
 }

@@ -1,0 +1,155 @@
+name: Docker
+
+# Builds the OCI image (docker/Dockerfile) and publishes it to GHCR:
+#
+#   - pull requests:    build only, no push
+#   - push to main:     push as :main + :sha-<short> (rolling/edge image)
+#   - tag v* (by the Auto-tag workflow): push as the full semver tag plus
+#     :major, :major.minor and :latest
+#
+# Every pushed tag therefore yields a permanently addressable, versioned
+# image; each main commit yields an updated rolling image.
+on:
+  push:
+    branches: [main]
+    tags:
+      - 'v*'
+  pull_request:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  # ghcr.io/<owner>/<repo>; the repo name is used as the image name.
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build:
+    name: Build and publish image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract image metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          # Tag precedence: semver tags from git tags, then branch/sha.
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=ref,event=branch
+            type=sha,prefix=sha-,format=short
+          # On tag pushes also mark the newest version as :latest;
+          # on main pushes the branch ref (:main) serves that role.
+          flavor: |
+            latest=${{ startsWith(github.ref, 'refs/tags/v') }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          # No target platform pinning: build natively for amd64 runners.
+          # Multi-arch (arm64) can be enabled later via `platforms:`.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          provenance: true
+          sbom: true
+
+  smoke:
+    name: Smoke test published image
+    needs: build
+    # Only meaningful after the image was actually pushed.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Compute pushed image reference
+        id: image
+        run: |
+          set -eu
+          if [ "${{ startsWith(github.ref, 'refs/tags/v') }}" = true ]; then
+            ref="${GITHUB_REF#refs/tags/}"
+          else
+            ref="main"
+          fi
+          echo "ref=${REGISTRY}/${IMAGE_NAME}:${ref}" >> "$GITHUB_OUTPUT"
+        env:
+          REGISTRY: ${{ env.REGISTRY }}
+          IMAGE_NAME: ${{ env.IMAGE_NAME }}
+
+      - name: Start forum container and check health
+        run: |
+          set -eu
+          image="${{ steps.image.outputs.ref }}"
+          # GHCR requires an explicit pull for private packages; for public
+          # images run resolves it locally anyway.
+          docker pull "$image"
+          docker run -d --name flarum-smoke -p 127.0.0.1:8080:8080 \
+            -e FLARUM_URL=http://127.0.0.1:8080 \
+            -e FLARUM_ADMIN_USERNAME=admin \
+            -e FLARUM_ADMIN_PASSWORD=smoke-test-password \
+            -e FLARUM_ADMIN_EMAIL=admin@example.com \
+            "$image"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then break; fi
+            if [ "$attempt" -eq 60 ]; then
+              docker logs flarum-smoke >&2
+              exit 1
+            fi
+            sleep 2
+          done
+          status=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/)
+          echo "forum status: $status"
+          test "$status" = 200
+
+  chart:
+    name: Lint and package Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: azure/setup-helm@v4
+        with:
+          version: latest
+
+      - name: helm lint
+        run: helm lint helm --strict
+
+      - name: helm template
+        run: helm template flarum helm >/dev/null
+
+      - name: Package chart
+        run: helm package helm --destination dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helm-chart
+          path: dist/*.tgz

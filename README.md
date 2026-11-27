@@ -55,3 +55,31 @@ devenv up        # Forum auf http://localhost:8000, Mailpit-UI auf http://localh
 - Datenbank: `storage/flarum.sqlite` (`sqlite3 storage/flarum.sqlite`)
 - Reset: `rm config.php storage/flarum.sqlite && flarum-setup`
 - Konsole: `php flarum list`, Tests: `devenv test`, Mail: Mailpit auf SMTP-Port 1025
+
+## REST-API
+
+Flarum 2 spricht **JSON:API 1.1** (`application/vnd.api+json`), keine handgeschriebene
+REST-Spec. Die Endpunkte entstehen zur Laufzeit aus den PHP-Ressourcen
+(`Flarum\Api\Resource\*`) plus allen installierten Extensions.
+
+```bash
+flarum-api-spec          # -> api-spec.json (OpenAPI 3.1, inkl. Extension-Felder)
+```
+
+Die Extension `local/api-docs` liefert dieselbe Spec live aus (nur für Admins):
+
+- `http://localhost:8000/api/docs` – Swagger UI (Button „Docs neu generieren“ in der Kopfleiste)
+- `http://localhost:8000/api/docs/openapi.json` – OpenAPI 3.1 (JSON)
+- `POST http://localhost:8000/api/docs/regenerate` – Spec sofort neu generieren (JSON-Statistik)
+- Admin → Extensions → *API Docs* → Button „Dokumentation“ führt zur Swagger UI
+
+```bash
+php flarum api-docs generate      # Spec neu generieren (Alias: regenerate, rebuild)
+php flarum api-docs status        # on/off, swagger on/off, clear, url + Cache-Alter
+```
+
+Auth für externe Clients (API-Key, siehe `api_keys`-Tabelle):
+
+```
+Authorization: Token <40-Zeichen-Key>; userId=1
+```

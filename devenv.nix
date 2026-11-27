@@ -7,9 +7,12 @@
 }:
 
 let
+  dotenv = {
+    enable = true;
+    disableHint = true;
+  };
   # Flarum 2.x verlangt PHP ^8.3 (docs.flarum.org/install).
   phpVersion = "8.4";
-
   port = 8000;
 
   # Konfiguration für das nicht-interaktive `php flarum install --file`.
@@ -44,6 +47,12 @@ let
   );
 in
 {
+  # Die .env wird von direnv geladen (siehe .envrc), damit Secrets nicht im
+  # Nix-Store landen. Nur den devenv-Hinweis dazu abschalten.
+  # Alternative (überall, aber Secret landet im Nix-Store):
+  #   dotenv.enable = true;
+  dotenv.disableHint = true;
+
   # https://devenv.sh/languages/
   languages.php = {
     enable = true;
@@ -106,6 +115,12 @@ in
 
     php flarum cache:clear
     echo "✔ Fertig: devenv up  →  http://localhost:${toString port}"
+  '';
+
+  # OpenAPI-Spec aus der laufenden Installation generieren (inkl. Extensions)
+  scripts.flarum-api-spec.exec = ''
+    cd "$DEVENV_ROOT"
+    php tools/api-spec.php "''${1:-api-spec.json}"
   '';
 
   scripts.flarum-serve.exec = ''
